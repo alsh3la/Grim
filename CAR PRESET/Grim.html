@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preset JSON Editor</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel-2:#1e222b; --border:#2a2f3a;
+    --text:#e6e9ef; --muted:#8b93a7; --accent:#4f8cff; --accent-2:#3a6fd8;
+    --danger:#ff5c5c; --ok:#3ddc97; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  .hidden{display:none !important}
+
+  /* ---------- Top bar ---------- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:12px 18px; background:var(--panel); border-bottom:1px solid var(--border);
+    flex-wrap:wrap;
+  }
+  .topbar h1{font-size:16px; margin:0; letter-spacing:.3px; font-weight:600}
+  .topbar h1 span{color:var(--muted); font-weight:400; font-size:13px; margin-left:8px}
+  .actions{display:flex; gap:8px; flex-wrap:wrap}
+
+  .btn{
+    background:var(--panel-2); color:var(--text); border:1px solid var(--border);
+    padding:8px 14px; border-radius:8px; font-size:13px; cursor:pointer;
+    transition:.15s; font-family:inherit; display:inline-flex; align-items:center; gap:6px;
+  }
+  .btn:hover{background:#252a35; border-color:#3a4150}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .btn.primary:hover{background:var(--accent-2); border-color:var(--accent-2)}
+  .btn.ghost{background:transparent}
+  .btn.danger{color:var(--danger); border-color:#4a2a2a; background:transparent}
+  .btn.danger:hover{background:#2a1a1a}
+  .btn.small{padding:6px 10px; font-size:12px}
+
+  /* ---------- Layout ---------- */
+  main{
+    flex:1; display:grid; grid-template-columns:340px 1fr; overflow:hidden;
+  }
+  .sidebar{
+    background:var(--panel); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  .sidebar-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 14px; border-bottom:1px solid var(--border); font-size:13px;
+    color:var(--muted); text-transform:uppercase; letter-spacing:.6px;
+  }
+  .count{
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    border-radius:20px; padding:1px 8px; font-size:11px; margin-left:6px;
+  }
+  .list{flex:1; overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:8px}
+
+  .card{
+    display:flex; align-items:center; gap:10px; padding:8px; border-radius:var(--radius);
+    background:var(--panel-2); border:1px solid transparent; cursor:pointer;
+    transition:.15s; user-select:none;
+  }
+  .card:hover{border-color:#333b49}
+  .card.active{border-color:var(--accent); background:#1b2434; box-shadow:0 0 0 1px var(--accent) inset}
+  .card.dragging{opacity:.35}
+  .card.drag-over{border-color:var(--accent); border-style:dashed}
+  .thumb{
+    width:56px; height:38px; flex:0 0 56px; border-radius:6px; overflow:hidden;
+    background:#0d0f13; border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    font-size:13px; font-weight:700; color:var(--muted);
+  }
+  .thumb img{width:100%; height:100%; object-fit:cover; display:block}
+  .meta{flex:1; min-width:0}
+  .card-title{
+    font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .card-sub{
+    font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; margin-top:2px;
+  }
+  .icon-btn{
+    background:transparent; border:none; color:var(--muted); cursor:pointer;
+    font-size:13px; padding:6px; border-radius:6px; line-height:1;
+  }
+  .icon-btn:hover{background:#2a1a1a; color:var(--danger)}
+  .empty{padding:20px; text-align:center; color:var(--muted); font-size:13px}
+
+  /* ---------- Panel ---------- */
+  .panel{display:flex; flex-direction:column; overflow:hidden; background:var(--bg)}
+  .tabs{
+    display:flex; gap:4px; padding:10px 16px 0; border-bottom:1px solid var(--border);
+    background:var(--panel);
+  }
+  .tab{
+    background:transparent; border:none; border-bottom:2px solid transparent;
+    color:var(--muted); padding:8px 14px; font-size:13px; cursor:pointer;
+    font-family:inherit; border-radius:6px 6px 0 0;
+  }
+  .tab:hover{color:var(--text)}
+  .tab.active{color:var(--text); border-bottom-color:var(--accent); background:var(--bg)}
+
+  .tab-panel{flex:1; overflow-y:auto; padding:22px 24px 40px}
+
+  /* ---------- Form ---------- */
+  #editor-body{max-width:640px}
+  .field{margin-bottom:16px}
+  .field label{
+    display:block; font-size:12px; color:var(--muted); margin-bottom:6px;
+    text-transform:uppercase; letter-spacing:.5px; font-weight:600;
+  }
+  input[type=text], textarea, select{
+    width:100%; background:var(--panel-2); border:1px solid var(--border);
+    color:var(--text); padding:10px 12px; border-radius:8px; font-size:13px;
+    font-family:inherit; outline:none; transition:.15s;
+  }
+  input[type=text]:focus, textarea:focus, select:focus{
+    border-color:var(--accent); box-shadow:0 0 0 3px rgba(79,140,255,.15);
+  }
+  textarea{resize:vertical; min-height:70px; line-height:1.5}
+  select{appearance:none; cursor:pointer;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path fill='%238b93a7' d='M6 8L2 4h8z'/></svg>");
+    background-repeat:no-repeat; background-position:right 12px center; padding-right:32px;
+  }
+  .input-row{display:flex; gap:8px}
+  .input-row input{flex:1}
+
+  .preview-box{
+    margin:20px 0; width:100%; max-width:380px; aspect-ratio:16/9;
+    border-radius:var(--radius); overflow:hidden; border:1px solid var(--border);
+    background:var(--panel-2); display:flex; align-items:center; justify-content:center;
+  }
+  .preview-box img{width:100%; height:100%; object-fit:cover; display:block}
+  .thumb-ph{color:var(--muted); font-size:12px}
+
+  .item-actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px}
+
+  /* ---------- JSON tab ---------- */
+  #tab-json{display:flex; flex-direction:column; gap:12px; overflow:hidden}
+  #raw-json{
+    flex:1; min-height:300px; width:100%; font-family:ui-monospace,SFMono-Regular,
+    Menlo,Consolas,monospace; font-size:12.5px; line-height:1.6;
+    background:var(--panel-2); border:1px solid var(--border); border-radius:var(--radius);
+    color:var(--text); padding:14px; resize:none; outline:none; white-space:pre;
+    overflow:auto; tab-size:2;
+  }
+  #raw-json:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(79,140,255,.15)}
+  .json-actions{display:flex; align-items:center; justify-content:space-between; gap:12px}
+  .status{font-size:12px; font-family:ui-monospace,monospace}
+  .status.ok{color:var(--ok)}
+  .status.err{color:var(--danger)}
+
+  .empty-state{
+    color:var(--muted); font-size:14px; text-align:center; padding:60px 20px;
+  }
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    padding:10px 18px; border-radius:10px; font-size:13px; opacity:0;
+    transition:.25s; pointer-events:none; z-index:100; box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  #toast.err{border-color:#5a2a2a; color:#ffb3b3}
+
+  /* ---------- Scrollbars ---------- */
+  ::-webkit-scrollbar{width:10px; height:10px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:#2c313c; border-radius:6px; border:2px solid var(--panel)}
+  ::-webkit-scrollbar-thumb:hover{background:#3a4150}
+
+  /* ---------- Mobile ---------- */
+  @media (max-width:820px){
+    main{grid-template-columns:1fr; grid-template-rows:minmax(140px,38vh) 1fr}
+    .sidebar{border-right:none; border-bottom:1px solid var(--border)}
+    .tab-panel{padding:16px}
+    .topbar h1 span{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <h1>Preset JSON Editor <span>edit • validate • export</span></h1>
+  <div class="actions">
+    <label class="btn" for="file-input">Import</label>
+    <input id="file-input" type="file" accept=".json,application/json" hidden>
+    <button id="btn-copy" class="btn">Copy JSON</button>
+    <button id="btn-download" class="btn primary">Download JSON</button>
+    <button id="btn-reset" class="btn ghost">Reset</button>
+  </div>
+</header>
+
+<main>
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <span>Items <span id="count" class="count">0</span></span>
+      <button id="btn-add" class="btn small">+ Add</button>
+    </div>
+    <div id="list" class="list"></div>
+  </aside>
+
+  <!-- ============ PANEL ============ -->
+  <section class="panel">
+    <div class="tabs">
+      <button class="tab active" data-tab="edit">Edit</button>
+      <button class="tab" data-tab="json">JSON</button>
+    </div>
+
+    <!-- EDIT TAB -->
+    <div id="tab-edit" class="tab-panel">
+      <div id="editor-empty" class="empty-state">
+        Select an item from the list, or click “+ Add” to create one.
+      </div>
+
+      <div id="editor-body" class="hidden">
+        <div class="field">
+          <label for="f-id">id</label>
+          <div class="input-row">
+            <input id="f-id" type="text" placeholder="sample-item" autocomplete="off">
+            <button id="btn-genid" class="btn small" title="Generate from name">Auto</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-type">type</label>
+          <select id="f-type"></select>
+        </div>
+
+        <div class="field">
+          <label for="f-name">name</label>
+          <input id="f-name" type="text" placeholder="Sample: Name" autocomplete="off">
+        </div>
+
+        <div class="field">
+          <label for="f-about">about</label>
+          <textarea id="f-about" rows="3" placeholder="Short description…"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="f-preview">preview</label>
+          <input id="f-preview" type="text" inputmode="url" placeholder="https://…/preview.jpg" autocomplete="off">
+        </div>
+
+        <div class="field">
+          <label for="f-url">url</label>
+          <input id="f-url" type="text" inputmode="url" placeholder="https://…/file.mp4" autocomplete="off">
+        </div>
+
+        <div class="preview-box">
+          <img id="thumb-img" alt="" style="display:none">
+          <div id="thumb-ph" class="thumb-ph">No preview</div>
+        </div>
+
+        <div class="item-actions">
+          <button id="btn-up"   class="btn ghost">↑ Move up</button>
+          <button id="btn-down" class="btn ghost">↓ Move down</button>
+          <button id="btn-dup"  class="btn ghost">⧉ Duplicate</button>
+          <button id="btn-del"  class="btn danger">✕ Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- JSON TAB -->
+    <div id="tab-json" class="tab-panel hidden">
+      <textarea id="raw-json" spellcheck="false"></textarea>
+      <div class="json-actions">
+        <span id="json-status" class="status"></span>
+        <button id="btn-apply" class="btn primary">Apply changes</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ==================== Constants ==================== */
+
+  const STORAGE_KEY = "preset-json-editor-v1";
+  const TYPES = ["idle", "wallpaper", "icons", "app"];
+  const ORDER = ["id", "type", "name", "about", "preview", "url"];
+
+  const DEFAULT_DATA = {
+    items: [
+      {
+        id: "sample-stars",
+        type: "idle",
+        name: "Sample: Night stars",
+        about: "A short video that repeats without a cut.",
+        preview: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-stars-preview.jpg",
+        url: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-stars.mp4"
+      },
+      {
+        id: "sample-dusk",
+        type: "wallpaper",
+        name: "Sample: Dusk",
+        about: "A wallpaper with warm colors.",
+        preview: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-dusk-preview.jpg",
+        url: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-dusk.jpg"
+      },
+      {
+        id: "sample-night",
+        type: "wallpaper",
+        name: "Sample: Night",
+        about: "A dark wallpaper.",
+        preview: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-night-preview.jpg",
+        url: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-night.jpg"
+      },
+      {
+        id: "sample-gold-icons",
+        type: "icons",
+        name: "Sample: Gold icons",
+        about: "Changes the shortcuts of Bluetooth+, such as Map and Driving screen.",
+        preview: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-gold-icons-preview.jpg",
+        url: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-gold-icons.zip"
+      },
+      {
+        id: "sample-app",
+        type: "app",
+        name: "Sample: App",
+        about: "A tiny app that only says that it works.",
+        preview: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-app-preview.jpg",
+        url: "https://raw.githubusercontent.com/alsh3la/AndroidCar/main/presets/files/sample-app.apk"
+      }
+    ]
+  };
+
+  /* ==================== State ==================== */
+
+  let data = null;
+  let selectedIndex = -1;
+  let dragIndex = null;
+
+  /* ==================== Helpers ==================== */
+
+  const $  = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+
+  function toast(msg, isError) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.className = "show" + (isError ? " err" : "");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.className = ""; }, 2200);
+  }
+
+  /** Reorder an item's keys to the canonical order, keeping unknown keys at the end. */
+  function canonical(item) {
+    const out = {};
+    ORDER.forEach((k) => { if (k in item) out[k] = item[k]; });
+    Object.keys(item).forEach((k) => { if (!(k in out)) out[k] = item[k]; });
+    return out;
+  }
+
+  function canonicalAll(d) {
+    return { ...d, items: (d.items || []).map(canonical) };
+  }
+
+  function slugify(str) {
+    return String(str)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "item";
+  }
+
+  function uniqueId(base, ignoreIndex) {
+    const taken = new Set(
+      data.items
+        .map((it, i) => (i === ignoreIndex ? null : it.id))
+        .filter(Boolean)
+    );
+    if (!taken.has(base)) return base;
+    let n = 2;
+    while (taken.has(base + "-" + n)) n++;
+    return base + "-" + n;
+  }
+
+  /* ==================== Persistence ==================== */
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.items)) {
+          data = canonicalAll(parsed);
+          return;
+        }
+      }
+    } catch (_) {}
+    data = clone(DEFAULT_DATA);
+  }
+
+  /* ==================== Rendering ==================== */
+
+  function renderAll() {
+    renderList();
+    renderEditor();
+    renderJsonTextarea();
+    $("#count").textContent = data.items.length;
+  }
+
+  /** Called after any data mutation that comes from the form (keeps focus intact). */
+  function afterFormChange() {
+    save();
+    renderList();
+    renderJsonTextarea();
+    $("#count").textContent = data.items.length;
+  }
+
+  function renderList() {
+    const listEl = $("#list");
+    listEl.innerHTML = "";
+
+    if (!data.items.length) {
+      const p = document.createElement("p");
+      p.className = "empty";
+      p.textContent = "No items yet. Click “+ Add”.";
+      listEl.appendChild(p);
+      return;
+    }
+
+    data.items.forEach((item, i) => {
+      const card = document.createElement("div");
+      card.className = "card" + (i === selectedIndex ? " active" : "");
+      card.draggable = true;
+      card.dataset.index = i;
+
+      /* Thumbnail */
+      const thumb = document.createElement("div");
+      thumb.className = "thumb";
+      if (item.preview) {
+        const img = document.createElement("img");
+        img.src = item.preview;
+        img.alt = "";
+        img.loading = "lazy";
+        img.onerror = () => {
+          img.remove();
+          thumb.textContent = (item.type || "?").charAt(0).toUpperCase();
+        };
+        thumb.appendChild(img);
+      } else {
+        thumb.textContent = (item.type || "?").charAt(0).toUpperCase();
+      }
+
+      /* Text */
+      const meta = document.createElement("div");
+      meta.className = "meta";
+
+      const title = document.createElement("div");
+      title.className = "card-title";
+      title.textContent = item.name || "(no name)";
+
+      const sub = document.createElement("div");
+      sub.className = "card-sub";
+      sub.textContent = (item.type || "—") + " · " + (item.id || "no id");
+
+      meta.appendChild(title);
+      meta.appendChild(sub);
+
+      /* Delete */
+      const del = document.createElement("button");
+      del.className = "icon-btn";
+      del.title = "Delete";
+      del.textContent = "✕";
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteItem(i);
+      });
+
+      card.appendChild(thumb);
+      card.appendChild(meta);
+      card.appendChild(del);
+
+      card.addEventListener("click", () => select(i));
+
+      /* Drag & drop reorder */
+      card.addEventListener("dragstart", (e) => {
+        dragIndex = i;
+        card.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+        try { e.dataTransfer.setData("text/plain", String(i)); } catch (_) {}
+      });
+      card.addEventListener("dragend", () => {
+        card.classList.remove("dragging");
+        $$(".card").forEach((c) => c.classList.remove("drag-over"));
+        dragIndex = null;
+      });
+      card.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        if (dragIndex !== null && dragIndex !== i) card.classList.add("drag-over");
+      });
+      card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
+      card.addEventListener("drop", (e) => {
+        e.preventDefault();
+        card.classList.remove("drag-over");
+        if (dragIndex === null || dragIndex === i) return;
+        moveItem(dragIndex, i);
+        dragIndex = null;
+      });
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderEditor() {
+    const item = data.items[selectedIndex];
+    const body = $("#editor-body");
+    const empty = $("#editor-empty");
+
+    if (!item) {
+      body.classList.add("hidden");
+      empty.classList.remove("hidden");
+      return;
+    }
+    body.classList.remove("hidden");
+    empty.classList.add("hidden");
+
+    $("#f-id").value      = item.id      ?? "";
+    $("#f-name").value    = item.name    ?? "";
+    $("#f-about").value   = item.about   ?? "";
+    $("#f-preview").value = item.preview ?? "";
+    $("#f-url").value     = item.url     ?? "";
+
+    /* Type select — include the current value if it's custom */
+    const sel = $("#f-type");
+    sel.innerHTML = "";
+    const types = TYPES.slice();
+    if (item.type && !types.includes(item.type)) types.push(item.type);
+    types.forEach((t) => {
+      const o = document.createElement("option");
+      o.value = t;
+      o.textContent = t;
+      sel.appendChild(o);
+    });
+    sel.value = item.type || TYPES[0];
+
+    updateThumb(item.preview);
+  }
+
+  function updateThumb(src) {
+    const img = $("#thumb-img");
+    const ph  = $("#thumb-ph");
+
+    if (src && String(src).trim()) {
+      img.style.display = "block";
+      ph.style.display = "none";
+      img.src = src;
+      img.onerror = () => {
+        img.style.display = "none";
+        ph.style.display = "flex";
+        ph.textContent = "Preview failed to load";
+      };
+      img.onload = () => {
+        img.style.display = "block";
+        ph.style.display = "none";
+      };
+    } else {
+      img.style.display = "none";
+      ph.style.display = "flex";
+      ph.textContent = "No preview";
+    }
+  }
+
+  function renderJsonTextarea() {
+    $("#raw-json").value = JSON.stringify(data, null, 2);
+    $("#json-status").textContent = "";
+    $("#json-status").className = "status";
+  }
+
+  /* ==================== Item operations ==================== */
+
+  function select(i) {
+    selectedIndex = i;
+    renderList();
+    renderEditor();
+  }
+
+  function addItem() {
+    const item = {
+      id: uniqueId("new-item"),
+      type: "wallpaper",
+      name: "New item",
+      about: "",
+      preview: "",
+      url: ""
+    };
+    data.items.push(item);
+    selectedIndex = data.items.length - 1;
+    afterFormChange();
+    renderEditor();
+    $("#f-name").focus();
+    $("#f-name").select();
+  }
+
+  function deleteItem(i) {
+    const it = data.items[i];
+    if (!it) return;
+    const label = it.name || it.id || "this item";
+    if (!confirm('Delete "' + label + '"?')) return;
+
+    data.items.splice(i, 1);
+    if (selectedIndex >= data.items.length) selectedIndex = data.items.length - 1;
+    if (selectedIndex < -1) selectedIndex = -1;
+
+    afterFormChange();
+    renderEditor();
+    toast("Item deleted");
+  }
+
+  function duplicateItem() {
+    const it = data.items[selectedIndex];
+    if (!it) return;
+    const copy = canonical(clone(it));
+    copy.id = uniqueId((copy.id || "item") + "-copy");
+    if (copy.name) copy.name = copy.name + " (copy)";
+    data.items.splice(selectedIndex + 1, 0, copy);
+    selectedIndex = selectedIndex + 1;
+    afterFormChange();
+    renderEditor();
+    toast("Item duplicated");
+  }
+
+  function moveItem(from, to) {
+    if (from === to || from < 0 || to < 0) return;
+    const [it] = data.items.splice(from, 1);
+    data.items.splice(to, 0, it);
+    selectedIndex = to;
+    afterFormChange();
+    renderEditor();
+  }
+
+  /* ==================== JSON tab ==================== */
+
+  function switchTab(name) {
+    $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
+    $("#tab-edit").classList.toggle("hidden", name !== "edit");
+    $("#tab-json").classList.toggle("hidden", name !== "json");
+    if (name === "json") renderJsonTextarea();
+  }
+
+  function validateRaw() {
+    const txt = $("#raw-json").value;
+    const status = $("#json-status");
+    try {
+      const parsed = JSON.parse(txt);
+      if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.items)) {
+        throw new Error('Root must be an object containing an "items" array');
+      }
+      status.textContent = "✓ Valid JSON";
+      status.className = "status ok";
+      return { ok: true, value: parsed };
+    } catch (e) {
+      status.textContent = "✗ " + e.message;
+      status.className = "status err";
+      return { ok: false };
+    }
+  }
+
+  function applyRaw() {
+    const res = validateRaw();
+    if (!res.ok) {
+      toast("Invalid JSON — not applied", true);
+      return;
+    }
+    data = canonicalAll(res.value);
+    selectedIndex = data.items.length ? 0 : -1;
+    save();
+    renderAll();
+    switchTab("edit");
+    toast("JSON applied");
+  }
+
+  /* ==================== Import / Export ==================== */
+
+  function download() {
+    const text = JSON.stringify(canonicalAll(data), null, 2) + "\n";
+    const blob = new Blob([text], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "presets.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("presets.json downloaded");
+  }
+
+  async function copyJson() {
+    const text = JSON.stringify(canonicalAll(data), null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("JSON copied to clipboard");
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); toast("JSON copied to clipboard"); }
+      catch (e) { toast("Copy failed", true); }
+      ta.remove();
+    }
+  }
+
+  function importFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.items)) {
+          throw new Error('File must contain an object with an "items" array');
+        }
+        data = canonicalAll(parsed);
+        selectedIndex = data.items.length ? 0 : -1;
+        save();
+        renderAll();
+        toast("Imported " + data.items.length + " item(s)");
+      } catch (e) {
+        toast("Import failed: " + e.message, true);
+      }
+    };
+    reader.onerror = () => toast("Could not read file", true);
+    reader.readAsText(file);
+  }
+
+  function resetAll() {
+    if (!confirm("Reset to the original sample data? Your changes will be lost.")) return;
+    data = clone(DEFAULT_DATA);
+    selectedIndex = 0;
+    save();
+    renderAll();
+    switchTab("edit");
+    toast("Reset to defaults");
+  }
+
+  /* ==================== Bindings ==================== */
+
+  function bindField(elId, key) {
+    const el = document.getElementById(elId);
+    el.addEventListener("input", () => {
+      const item = data.items[selectedIndex];
+      if (!item) return;
+      item[key] = el.value;
+      afterFormChange();
+      if (key === "preview") updateThumb(el.value);
+    });
+  }
+
+  function init() {
+    load();
+    selectedIndex = data.items.length ? 0 : -1;
+
+    /* Form fields */
+    bindField("f-id", "id");
+    bindField("f-name", "name");
+    bindField("f-about", "about");
+    bindField("f-preview", "preview");
+    bindField("f-url", "url");
+
+    $("#f-type").addEventListener("change", (e) => {
+      const item = data.items[selectedIndex];
+      if (!item) return;
+      item.type = e.target.value;
+      afterFormChange();
+    });
+
+    /* Generate id from name */
+    $("#btn-genid").addEventListener("click", () => {
+      const item = data.items[selectedIndex];
+      if (!item) return;
+      const base = slugify(item.name || "item");
+      item.id = uniqueId(base, selectedIndex);
+      $("#f-id").value = item.id;
+      afterFormChange();
+    });
+
+    /* Item actions */
+    $("#btn-add").addEventListener("click", addItem);
+    $("#btn-dup").addEventListener("click", duplicateItem);
+    $("#btn-del").addEventListener("click", () => deleteItem(selectedIndex));
+    $("#btn-up").addEventListener("click", () => moveItem(selectedIndex, selectedIndex - 1));
+    $("#btn-down").addEventListener("click", () => moveItem(selectedIndex, selectedIndex + 1));
+
+    /* Tabs */
+    $$(".tab").forEach((t) =>
+      t.addEventListener("click", () => switchTab(t.dataset.tab))
+    );
+
+    /* JSON tab */
+    $("#raw-json").addEventListener("input", validateRaw);
+    $("#btn-apply").addEventListener("click", applyRaw);
+
+    /* Toolbar */
+    $("#btn-download").addEventListener("click", download);
+    $("#btn-copy").addEventListener("click", copyJson);
+    $("#btn-reset").addEventListener("click", resetAll);
+    $("#file-input").addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) importFile(f);
+      e.target.value = "";
+    });
+
+    /* Keyboard shortcuts */
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        download();
+      }
+    });
+
+    renderAll();
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
+</script>
+</body>
+</html>
